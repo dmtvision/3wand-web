@@ -1,0 +1,29 @@
+{
+  "name": "3WAND Link",
+  "version": "0.5.1",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "improv": false,
+      "parts": [
+        {
+          "path": "firmware-link/bootloader.bin",
+          "offset": 0
+        },
+        {
+          "path": "firmware-link/partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "firmware-link/boot_app0.bin",
+          "offset": 57344
+        },
+        {
+          "path": "firmware-link/3wand-link-app.bin",
+          "offset": 65536
+        }
+      ]
+    }
+  ]
+}

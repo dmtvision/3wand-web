@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3WAND — Mise à jour du firmware</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  :root { --bg: #f6f5f2; --panel: #fff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e2e0da; --accent: #3d5afe; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #151517; --panel: #1f1f22; --ink: #ececef; --muted: #9a9aa2; --line: #333338; --accent: #7c8cff; } }
+  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 720px; margin: 0 auto; padding: 28px 18px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  ol { padding-left: 20px; margin: 0; }
+  li { margin: 6px 0; }
+  .muted { color: var(--muted); }
+  esp-web-install-button { --esp-tools-button-color: var(--accent); }
+  code { font-size: 13px; }
+  .choice { display: flex; gap: 18px; flex-wrap: wrap; margin: 4px 0 2px; }
+  .choice label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .warn { border-left: 4px solid #e8a400; padding: 8px 12px; margin: 10px 0 0; background: rgba(232, 164, 0, .1); border-radius: 4px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Mise à jour du firmware 3WAND</h1>
+  <section>
+    <h2>Produit</h2>
+    <div class="choice">
+      <label><input type="radio" name="product" value="wand" checked> Baguette 3WAND</label>
+      <label><input type="radio" name="product" value="link"> Dongle 3WAND Link</label>
+    </div>
+    <p class="muted" id="version">Version proposée : …</p>
+    <p class="warn"><strong>Branchez un seul appareil à la fois et choisissez le bon produit.</strong> En mode mise à
+      jour, la baguette et le dongle apparaissent tous deux comme « USB JTAG/serial debug unit » : la page ne peut pas
+      les distinguer, et le firmware du dongle installé sur une baguette (ou l'inverse) la rendrait muette jusqu'à la
+      bonne mise à jour. Les boutons « Mode mise à jour » de la page de réglages ouvrent cette page avec le bon
+      produit déjà choisi.</p>
+  </section>
+
+  <section data-product="wand">
+    <h2>1. Mettre la baguette en mode mise à jour</h2>
+    <ol>
+      <li>Depuis la <a href="index.html">page de réglages</a> : bouton « Passer en mode mise à jour » ;</li>
+      <li><strong>ou</strong> USB branché, baguette éteinte (mode charge) : maintenir <strong>BT1</strong> (gauche),
+        appuyer sur <strong>BT2</strong> (droite, marche) et garder les deux appuyés 2 secondes jusqu'à ce que les LEDs
+        passent au cyan (PCB 1.4 : maintenir les deux boutons et allumer avec SW3). Sur le PCB 2.0, le mode mise à
+        jour n'est possible que sur USB (sur accu seul, il n'y aurait rien à flasher).</li>
+      <li><strong>ou</strong>, si la baguette ne répond plus — <strong>PCB 2.0</strong>, sans ouvrir le boîtier :
+        USB branché, <strong>maintenir BOOT (SW6)</strong>, <strong>appuyer puis relâcher RESET (SW7)</strong>, puis
+        relâcher BOOT. Les deux boutons sont dans les trous d'épingle côte à côte, à 4 cm du bout USB
+        (RESET à gauche, BOOT à droite). La carte redémarre dans le chargeur ROM, même si le firmware installé est
+        cassé, et reste alimentée par l'USB.</li>
+      <li><strong>PCB 2.0, en dernier recours</strong> : <strong>retirer l'accu</strong>, maintenir BOOT (SW6),
+        brancher l'USB, puis relâcher BOOT. Remettre l'accu après la mise à jour.</li>
+      <li><strong>PCB 1.4</strong> : USB branché, maintenir BOOT (SW6), basculer l'interrupteur <strong>SW3 sur OFF
+        puis sur ON</strong>, et relâcher BOOT (l'interrupteur coupe aussi l'alimentation USB).</li>
+    </ol>
+    <p class="muted">En mode mise à jour, la baguette n'envoie plus de MIDI : c'est normal. Elle apparaît comme
+      « USB JTAG/serial debug unit » (ou « ESP32-S3 »). La mise à jour de la baguette se fait uniquement en USB,
+      jamais par le dongle.</p>
+  </section>
+
+  <section data-product="link" hidden>
+    <h2>1. Mettre le dongle en mode mise à jour</h2>
+    <ol>
+      <li>Depuis la <a href="index.html">page de réglages</a>, connectée au port « 3WAND Link » : bouton
+        « Mise à jour du dongle » ;</li>
+      <li><strong>ou</strong>, si le dongle ne répond plus : dongle débranché, <strong>maintenir PAIR (SW6)</strong>,
+        brancher le dongle, puis relâcher PAIR ;</li>
+      <li><strong>ou</strong> dongle branché : <strong>maintenir PAIR (SW6)</strong>, appuyer puis relâcher
+        <strong>RESET (SW7</strong>, trou d'épingle), puis relâcher PAIR.</li>
+    </ol>
+    <p class="muted">En mode mise à jour, le dongle apparaît comme « USB JTAG/serial debug unit ». Les baguettes
+      appairées et le canal sont conservés.</p>
+  </section>
+
+  <section>
+    <h2>2. Installer</h2>
+    <p>Cliquez, puis choisissez le port <strong>USB JTAG/serial debug unit</strong>.</p>
+    <esp-web-install-button id="installer" manifest="manifest.json">
+      <span slot="unsupported">Ce navigateur ne permet pas la mise à jour : utilisez Chrome ou Edge sur ordinateur.</span>
+      <span slot="not-allowed">La page doit être ouverte en https:// ou depuis http://localhost.</span>
+    </esp-web-install-button>
+    <p class="muted">Vos réglages sont conservés : seules les zones du programme sont réécrites. Ne cochez
+      « effacer l'appareil » que pour repartir des réglages d'usine.</p>
+  </section>
+
+  <section>
+    <h2>3. Redémarrer</h2>
+    <p>À la fin, débranchez puis rebranchez l'USB (ou éteignez et rallumez). L'appareil redémarre sur le nouveau firmware.</p>
+    <p class="muted">En cas d'échec, ou si l'appareil ne démarre plus, utilisez le secours de la ROM, qui fonctionne
+      même si le firmware installé est défectueux (les boutons BT1 + BT2 et la page de réglages, eux, ont besoin d'un
+      firmware qui démarre) :</p>
+    <ul class="muted">
+      <li><strong>baguette</strong> : USB branché, maintenir BOOT (SW6), appuyer puis relâcher RESET (SW7), relâcher
+        BOOT (trous d'épingle à 4 cm du bout USB) ;</li>
+      <li><strong>dongle</strong> : maintenir PAIR (SW6) en branchant l'USB, ou PAIR maintenu + appui sur RESET (SW7).</li>
+    </ul>
+    <p class="muted">Puis recommencez à l'étape 2.</p>
+  </section>
+</main>
+<script>
+  // Deux produits, deux manifestes ESP Web Tools (écrits par scripts/export_web_bins.py).
+  const MANIFESTS = { wand: 'manifest.json', link: 'manifest-link.json' };
+  function choose(product) {
+    const file = MANIFESTS[product];
+    document.getElementById('installer').setAttribute('manifest', file);
+    for (const el of document.querySelectorAll('[data-product]')) el.hidden = el.dataset.product !== product;
+    for (const r of document.querySelectorAll('input[name=product]')) r.checked = r.value === product;
+    document.getElementById('version').textContent = 'Version proposée : …';
+    fetch(file).then((r) => r.json()).then((m) => {
+      document.getElementById('version').textContent = 'Version proposée : ' + m.name + ' ' + m.version;
+    }).catch(() => {
+      document.getElementById('version').textContent = 'Manifeste ' + file + ' introuvable : compilez le firmware (pio run) puis servez le dossier web/.';
+    });
+  }
+  for (const r of document.querySelectorAll('input[name=product]')) r.onchange = () => choose(r.value);
+  choose(new URLSearchParams(location.search).get('produit') === 'link' ? 'link' : 'wand');
+</script>
+</body>
+</html>

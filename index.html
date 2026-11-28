@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3WAND — Réglages</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e2e0da;
+    --accent: #3d5afe; --accent-ink: #fff; --ok: #1b8a4b; --warn: #b26a00; --bad: #c62828; --bar: #dcdff7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151517; --panel: #1f1f22; --ink: #ececef; --muted: #9a9aa2; --line: #333338;
+            --accent: #7c8cff; --accent-ink: #0d0d10; --bar: #2c3150; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1180px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0 12px 0 0; letter-spacing: .02em; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  button { font: inherit; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.danger { color: var(--bad); }
+  button:disabled { opacity: .45; cursor: default; }
+  select, input[type=number] { font: inherit; padding: 3px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+  input[type=number] { width: 72px; }
+  input[type=color] { width: 44px; height: 28px; border: 1px solid var(--line); border-radius: 6px; background: none; padding: 1px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-weight: 600; font-size: 12px; color: var(--muted); }
+  .scroll { overflow-x: auto; }
+  .row { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
+  .field { display: flex; gap: 6px; align-items: center; }
+  .muted { color: var(--muted); }
+  .help { color: var(--muted); margin: 8px 0 0; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; }
+  .pill.ok { color: var(--ok); border-color: currentColor; }
+  .pill.warn { color: var(--warn); border-color: currentColor; }
+  .pill.bad { color: var(--bad); border-color: currentColor; }
+  .grow { flex: 1; }
+  .meters { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .meter { font-size: 12px; }
+  .track { height: 8px; background: var(--bar); border-radius: 4px; overflow: hidden; margin-top: 3px; position: relative; }
+  .fill { position: absolute; top: 0; bottom: 0; background: var(--accent); }
+  .mark { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--warn); }
+  .out { display: inline-block; width: 64px; height: 8px; background: var(--bar); border-radius: 4px; position: relative; vertical-align: middle; }
+  .out i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 4px; }
+  .num { font-variant-numeric: tabular-nums; }
+  #log { font: 12px/1.4 ui-monospace, Consolas, monospace; color: var(--muted); max-height: 7.5em; overflow: auto; white-space: pre-wrap; }
+  .notice { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--warn); color: var(--warn); }
+  .dirty::after { content: " ●"; color: var(--warn); }
+  .strike { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .strike { grid-template-columns: 1fr; } }
+  .big { font-size: 26px; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>3WAND</h1>
+    <button id="btnConnect" class="primary">Connecter la baguette</button>
+    <label class="field muted">Entrée <select id="selIn"></select></label>
+    <label class="field muted">Sortie <select id="selOut"></select></label>
+    <span id="connState" class="pill">non connectée</span>
+    <span class="grow"></span>
+    <span id="fwInfo" class="muted"></span>
+  </div>
+</header>
+
+<main>
+  <div id="unsupported" class="notice" hidden>
+    Ce navigateur ne permet pas le MIDI SysEx. Utilisez Chrome, Edge ou Opera sur ordinateur
+    (Firefox demande une autorisation supplémentaire ; Safari n'est pas compatible).
+    La page doit être ouverte en <code>https://</code> ou depuis <code>http://localhost</code>.
+  </div>
+
+  <section>
+    <div class="row">
+      <h2 style="margin:0">État</h2>
+      <span id="battery" class="pill">batterie —</span>
+      <span id="usbMidi" class="pill">USB-MIDI —</span>
+      <span id="outMode" class="pill" title="Sorties MIDI utilisées en ce moment">sortie —</span>
+      <span id="radio" class="pill" title="Liaison sans fil vers le dongle 3WAND Link">sans fil —</span>
+      <span id="imu" class="pill">IMU —</span>
+      <span id="mode" class="pill">—</span>
+      <span id="buttons" class="pill">BT1 ○ BT2 ○</span>
+    </div>
+    <div class="meters" id="meters" style="margin-top:12px"></div>
+  </section>
+
+  <section>
+    <div class="row">
+      <h2 style="margin:0" id="cfgTitle">Configuration</h2>
+      <label class="field">Préréglage <select id="selPreset"></select></label>
+      <button id="btnPreset">Charger</button>
+      <label class="field"><input type="checkbox" id="chkLive" checked> appliquer en direct</label>
+      <span class="grow"></span>
+      <button id="btnRead" disabled>Relire</button>
+      <button id="btnSave" class="primary" disabled title="Écrit la configuration dans la mémoire de la baguette">Enregistrer dans la baguette</button>
+      <button id="btnExport">Exporter…</button>
+      <button id="btnImport">Importer…</button>
+      <input type="file" id="fileImport" accept=".json,application/json" hidden>
+    </div>
+    <p class="help">Les réglages s'appliquent tout de suite mais sont perdus à l'extinction tant qu'ils ne sont pas
+      enregistrés dans la baguette. Un préréglage remplace toute la configuration.</p>
+  </section>
+
+  <section>
+    <h2>Général</h2>
+    <div class="row" id="general"></div>
+    <p class="help">Sensibilité : 200 % = mouvements amplifiés (ancien BOOST), 50 % = adoucis (ancien SOFTEN).
+      Sortie : <strong>Auto</strong> (recommandé) envoie par le dongle 3WAND Link s'il est relié, sinon en USB —
+      jamais les deux en même temps, donc pas de notes en double quand l'ordinateur reçoit les deux. « Les deux »
+      envoie partout.</p>
+  </section>
+
+  <section>
+    <h2>Frappe</h2>
+    <div class="strike">
+      <div>
+        <div class="row" id="strikeRow"></div>
+        <div class="scroll" style="margin-top:10px"><table id="tblZones"></table></div>
+      </div>
+      <div>
+        <div class="meter">Vitesse du coup en direct <span id="swingVal" class="num muted">—</span>
+          <div class="track"><div class="fill" id="swingFill" style="left:0"></div><div class="mark" id="swingThr"></div></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <div><div class="muted">Dernière frappe</div><div class="big num" id="lastHit">—</div></div>
+          <div class="muted num" id="lastHitInfo"></div>
+        </div>
+        <p class="help">Frappez quelques coups : réglez le seuil juste au-dessus des gestes que vous ne voulez pas
+          entendre, puis la plage de vitesse pour que vos coups forts atteignent 127.</p>
+      </div>
+    </div>
+    <p class="help">Le coup est armé quand la pointe descend plus vite que le seuil, et la note part à l'arrêt
+      brusque (choc ou freinage). Zones : la note dépend de l'inclinaison au moment du coup (gravité seule, ne dérive
+      pas). Note 128 = « 35 + canal » (V3.6), 129 = note propre à la baguette.</p>
+  </section>
+
+  <section>
+    <h2>Expression (mouvements → CC)</h2>
+    <div class="scroll"><table id="tblMap"></table></div>
+    <p class="help">Envoyés seulement en mode Expression (et un à la fois en Apprentissage). « Entrée min/max » :
+      plage utilisée (inverser les deux valeurs inverse le sens). <strong>Relatif</strong> : la vitesse est intégrée,
+      la valeur reste où on l'a laissée, BT2 (tap) recentre ; |max − min| = degrés pour toute la course.
+      <strong>Zone morte</strong> : variation minimale avant d'envoyer, en dixièmes de pas (6 = 0,6).</p>
+  </section>
+
+  <section>
+    <h2>Boutons</h2>
+    <div id="btnHelp"></div>
+  </section>
+
+  <section>
+    <h2>LEDs</h2>
+    <div class="row" id="ledRow"></div>
+    <p class="help">Barre de mode (carte 2.0) : LED 1 = état — couleur du mode, fixe si une liaison MIDI est
+      active (USB ou dongle), clignotement lent sinon ; sur USB, état de charge. Barre = couleur du mode
+      (orange Frappe, bleu Expression, vert Apprentissage) + éclair blanc à chaque frappe. Le budget limite le
+      courant estimé (300 mA par défaut).</p>
+  </section>
+
+  <section>
+    <h2>Liaison sans fil (dongle 3WAND Link)</h2>
+    <div class="row">
+      <span id="rfState" class="pill">baguette : —</span>
+      <button id="btnPair" disabled title="La baguette cherche pendant 30 s un dongle en mode appairage">Appairer la baguette</button>
+      <button id="btnUnpair" disabled>Oublier le dongle</button>
+    </div>
+    <div class="row" id="linkRow" hidden style="margin-top:10px">
+      <span id="linkState" class="pill">dongle : —</span>
+      <button id="btnLinkInfo">Lire l'état du dongle</button>
+      <button id="btnLinkPair" title="Le dongle accepte une nouvelle baguette pendant 30 s">Mode appairage du dongle</button>
+      <label class="field">Canal Wi-Fi <select id="selLinkChannel"></select></label>
+      <button id="btnLinkChannel">Changer de canal</button>
+      <button id="btnLinkForget" class="danger">Oublier les baguettes</button>
+      <button id="btnLinkBoot">Mise à jour du dongle</button>
+    </div>
+    <div id="linkSlots" class="muted" style="margin-top:6px"></div>
+    <p class="help">Appairage : mettre le dongle en mode appairage (appui court sur son bouton PAIR, ou bouton
+      ci-dessus : LED bleue clignotante), puis appairer la baguette (bouton ci-dessus en USB, ou sur la baguette :
+      BT1 maintenu → réglages rapides → page Appairage, LED 1 bleue → BT2). Chaque baguette a son port USB-MIDI
+      sur le dongle (« Baguette 1 » à « 4 »). Le canal Wi-Fi se règle sur le dongle ; les baguettes le retrouvent
+      seules. La mise à jour du firmware de la baguette se fait toujours en USB.</p>
+  </section>
+
+  <section>
+    <h2>Outils</h2>
+    <div class="row">
+      <button id="btnRecenter" disabled>Recentrer</button>
+      <button id="btnCalibrate" disabled title="Poser la baguette immobile avant de cliquer">Calibrer le gyroscope</button>
+      <button id="btnIdentify" disabled>Faire clignoter</button>
+      <label class="field"><input type="checkbox" id="chkLatency" disabled> Test de latence</label>
+      <button id="btnSelfTest" disabled>Autotest de production</button>
+      <span class="grow"></span>
+      <button id="btnBootloader" disabled>Mode mise à jour</button>
+      <a id="flashLink" href="flash.html">Page de mise à jour</a>
+      <button id="btnFactory" class="danger" disabled>Réglages d'usine</button>
+    </div>
+    <p class="help" id="toolsHelp"></p>
+    <div id="log" style="margin-top:10px"></div>
+  </section>
+</main>
+
+<script src="wand-codec.js"></script>
+<script>
+'use strict';
+const C = window.WandCodec;
+const $ = (id) => document.getElementById(id);
+const DEMO = new URLSearchParams(location.search).has('demo');
+
+let access = null, input = null, output = null;
+let cfg = C.defaultConfig();
+let info = null, live = null;
+// Carte : 20 = 3WAND-2.0 (5 LEDs, bouton marche BT2), 14 = 3WAND-1.4 (10 LEDs, interrupteur SW3).
+const board14 = () => !!info && info.board === 14;
+let connected = false, applyTimer = null, liveTimer = null;
+
+function log(msg) {
+  const el = $('log');
+  el.textContent = new Date().toLocaleTimeString() + '  ' + msg + '\n' + el.textContent.slice(0, 4000);
+}
+
+// ---------------------------------------------------------------- transport
+let chain = Promise.resolve();
+let waiting = null;
+function request(cmd, payload, timeoutMs = 1500) {
+  const run = () => new Promise((resolve, reject) => {
+    if (!output) return reject(new Error('aucune sortie MIDI'));
+    waiting = { cmd, resolve, reject, timer: setTimeout(() => { waiting = null; reject(new Error('pas de réponse')); }, timeoutMs) };
+    output.send(C.buildSysex(cmd, payload));
+  });
+  const p = chain.then(run, run);
+  chain = p.catch(() => {});
+  return p;
+}
+function onMidiMessage(ev) {
+  const msg = C.parseSysex(ev.data);
+  if (!msg || !waiting) return;
+  const w = waiting;
+  if (msg.cmd === C.ERROR_CMD && msg.payload[0] === w.cmd) {
+    clearTimeout(w.timer); waiting = null;
+    w.reject(new Error(C.STATUS_TEXT[msg.payload[1]] || 'erreur ' + msg.payload[1]));
+  } else if (msg.cmd === (w.cmd | C.REPLY_FLAG)) {
+    clearTimeout(w.timer); waiting = null;
+    w.resolve(msg.payload);
+  }
+}
+async function expectOk(cmd, payload) {
+  const p = await request(cmd, payload);
+  if (p[0] !== 0) throw new Error(C.STATUS_TEXT[p[0]] || 'statut ' + p[0]);
+}
+
+// ---------------------------------------------------------------- connexion
+function fillPorts() {
+  const fill = (sel, ports) => {
+    const prev = sel.value;
+    sel.innerHTML = '';
+    for (const p of ports) {
+      const o = document.createElement('option');
+      o.value = p.id; o.textContent = p.name;
+      sel.appendChild(o);
+    }
+    const match = ports.find((p) => p.id === prev) || ports.find((p) => /3wand/i.test(p.name));
+    if (match) sel.value = match.id;
+  };
+  fill($('selIn'), [...access.inputs.values()]);
+  fill($('selOut'), [...access.outputs.values()]);
+}
+function bindPorts() {
+  if (input) input.onmidimessage = null;
+  input = access.inputs.get($('selIn').value) || null;
+  output = access.outputs.get($('selOut').value) || null;
+  if (input) input.onmidimessage = onMidiMessage;
+}
+async function connect() {
+  try {
+    access = DEMO ? makeDemoAccess() : await navigator.requestMIDIAccess({ sysex: true });
+  } catch (e) {
+    $('unsupported').hidden = false;
+    log('Accès MIDI refusé : ' + e.message);
+    return;
+  }
+  access.onstatechange = () => { fillPorts(); bindPorts(); };
+  fillPorts();
+  bindPorts();
+  await hello();
+}
+async function hello() {
+  setConnected(false);
+  $('linkRow').hidden = !isLinkPort();
+  if (!input || !output) { log('Aucun port « 3WAND » trouvé. Branchez la baguette ou le dongle 3WAND Link.'); return; }
+  try {
+    info = C.parseInfo(await request(C.CMD.INFO));
+    if (info.configVersion !== C.CONFIG_VERSION) {
+      log('Firmware ' + info.version + ' : configuration v' + info.configVersion + ', page v' + C.CONFIG_VERSION +
+          '. Mettez à jour la page ou le firmware.');
+      return;
+    }
+    const hex2 = (v) => '0x' + v.toString(16).toUpperCase().padStart(2, '0');
+    $('fwInfo').textContent = 'firmware ' + info.version + ' · IMU ' + (C.IMU_CHIPS[info.imuChip] || '?') +
+      (info.imuChip ? ' (WHO_AM_I ' + hex2(info.imuWhoAmI) + ' en ' + hex2(info.imuAddr) + ')' : '') + ' ' +
+      info.imuRateHz + ' Hz (' + (info.imuIrq ? 'INT1' : 'scrutation') + ')';
+    await readConfig();
+    setConnected(true);
+    showRf();
+    log('Connectée à ' + (input.name || 'la baguette') + (isLinkPort() ? ' (par le dongle)' : '') + '.');
+  } catch (e) {
+    log('La baguette ne répond pas (' + e.message + ').');
+  }
+  if (isLinkPort()) readLinkInfo().catch((e) => log('Dongle : ' + e.message));
+}
+// Port d'un dongle 3WAND Link (et non d'une baguette en USB).
+function isLinkPort() { return !!output && /link/i.test(output.name || ''); }
+function showRf() {
+  if (!info) return;
+  const st = C.RF_STATES[info.rfState] || '—';
+  $('rfState').textContent = 'baguette : ' + st + (info.rfState === 3 ? ' · canal ' + info.rfChannel +
+    (info.rfSlot < 4 ? ' · port ' + (info.rfSlot + 1) : '') : '');
+  $('rfState').className = 'pill ' + (info.rfState === 3 ? 'ok' : info.rfState === 2 || info.rfState === 4 ? 'warn' : '');
+}
+async function readLinkInfo() {
+  const l = C.parseLinkInfo(await request(C.CMD.LINK_INFO));
+  $('linkState').textContent = 'dongle ' + l.version + ' · canal ' + l.channel + (l.pairing ? ' · appairage en cours' : '');
+  $('linkState').className = 'pill ' + (l.pairing ? 'warn' : 'ok');
+  $('selLinkChannel').value = String(l.channel);
+  $('linkSlots').textContent = l.slots.map((s, i) => 'port ' + (i + 1) + ' : ' + (!s.used ? 'libre'
+    : (s.name || 'baguette') + (s.up ? ' (reliée' + (s.battery <= 100 ? ', accu ' + s.battery + ' %' : '') + ', ' + s.rssi + ' dBm)' : ' (absente)')) +
+    (i === l.port ? ' ← cette page' : '')).join(' · ');
+}
+function setConnected(on) {
+  connected = on;
+  $('connState').textContent = on ? 'connectée' : 'non connectée';
+  $('connState').className = 'pill ' + (on ? 'ok' : '');
+  for (const id of ['btnRecenter', 'btnCalibrate', 'btnIdentify', 'btnRead', 'btnSave', 'btnBootloader', 'btnFactory',
+    'btnSelfTest', 'chkLatency', 'btnPair', 'btnUnpair']) $(id).disabled = !on;
+  clearInterval(liveTimer);
+  if (on) liveTimer = setInterval(pollLive, 100);
+}
+async function readConfig() {
+  const r = C.deserialize(await request(C.CMD.GET_CONFIG));
+  if (!r.ok) throw new Error(C.STATUS_TEXT[r.status]);
+  cfg = r.config;
+  renderAll();
+}
+let liveBusy = false;
+async function pollLive() {
+  if (liveBusy || document.hidden || !connected) return;
+  liveBusy = true;
+  try {
+    live = C.parseLive(await request(C.CMD.LIVE, null, 600));
+    renderLive();
+  } catch (e) { /* une réponse perdue n'est pas grave */ }
+  liveBusy = false;
+}
+
+// ---------------------------------------------------------------- état en direct
+const METERS = [
+  { key: 'pitch', name: 'Tangage', unit: '°', min: -90, max: 90 },
+  { key: 'roll', name: 'Roulis', unit: '°', min: -180, max: 180 },
+  { key: 'yaw', name: 'Lacet', unit: '°', min: -180, max: 180 },
+  { key: 'shake', name: 'Secousse', unit: 'cg', min: 0, max: 600 },
+  { key: 'spin', name: 'Rotation sur l’axe', unit: '°/s', min: -1000, max: 1000 },
+  { key: 'motion', name: 'Vitesse', unit: '°/s', min: 0, max: 1500 },
+];
+function buildMeters() {
+  $('meters').innerHTML = METERS.map((m) =>
+    `<div class="meter"><span>${m.name}</span> <span class="num muted" id="mv_${m.key}">—</span>
+      <div class="track"><div class="fill" id="mf_${m.key}"></div></div></div>`).join('');
+}
+function setBar(fill, v, min, max) {
+  const zero = Math.max(0, Math.min(1, (0 - min) / (max - min)));
+  const x = Math.max(0, Math.min(1, (v - min) / (max - min)));
+  fill.style.left = (Math.min(zero, x) * 100) + '%';
+  fill.style.width = (Math.abs(x - zero) * 100) + '%';
+}
+let lastCount = -1;
+function renderLive() {
+  if (!live) return;
+  for (const m of METERS) {
+    $('mv_' + m.key).textContent = (Math.round(live[m.key] * 10) / 10) + ' ' + m.unit;
+    setBar($('mf_' + m.key), live[m.key], m.min, m.max);
+  }
+  const f = live.flags;
+  const usbPower = f & C.FLAGS.USB_POWER;
+  // La mesure est V_SWITCHED (1.4 : cellule moins la diode D4 ; 2.0 : ≈ cellule, diode idéale Q4) ;
+  // sur USB la cellule n'est pas mesurable. 2.0 : CHRG du TP4056 (IO14) dit si l'accu charge.
+  const usbText = board14() ? 'sur USB (charge possible)'
+    : f & C.FLAGS.CHARGING ? 'sur USB · accu en charge' : 'sur USB · accu chargé ou absent';
+  $('battery').textContent = usbPower ? usbText
+    : 'cellule ~' + (live.batteryMv / 1000).toFixed(2).replace('.', ',') + ' V (' + live.batteryPercent + ' %)';
+  $('battery').title = 'V_SWITCHED mesurée : ' + (live.vswMv / 1000).toFixed(2).replace('.', ',') + ' V';
+  $('battery').className = 'pill ' + (usbPower || live.batteryState === 0 ? 'ok' : live.batteryState === 1 ? 'warn' : 'bad');
+  $('usbMidi').textContent = 'USB-MIDI ' + (f & C.FLAGS.USB_MIDI ? 'actif' : 'inactif');
+  const act = [live.activeOutputs & C.OUT.DONGLE ? 'dongle' : '', live.activeOutputs & C.OUT.BLE ? 'BLE' : '',
+    live.activeOutputs & C.OUT.USB ? 'USB' : '']
+    .filter(Boolean).join(' + ') || 'aucune';
+  $('outMode').textContent = 'sortie : ' + act + ' (' + (['auto', 'sans fil', 'USB', 'les deux'][cfg.outputMode] || '?') + ')';
+  $('outMode').className = 'pill ' + (act === 'aucune' ? 'warn' : 'ok');
+  $('usbMidi').className = 'pill ' + (f & C.FLAGS.USB_MIDI ? 'ok' : '');
+  $('radio').textContent = f & C.FLAGS.RADIO ? 'sans fil : relié' : 'sans fil : non relié';
+  $('radio').className = 'pill ' + (f & C.FLAGS.RADIO ? 'ok' : '');
+  const imuOk = f & C.FLAGS.IMU_OK;
+  $('imu').textContent = !imuOk ? 'IMU absente' : f & C.FLAGS.CALIBRATING ? 'calibrage… ne bougez pas' : 'IMU OK';
+  $('imu').className = 'pill ' + (!imuOk ? 'bad' : f & C.FLAGS.CALIBRATING ? 'warn' : 'ok');
+  $('buttons').textContent = 'BT1 ' + (live.buttons & 1 ? '●' : '○') + '  BT2 ' + (live.buttons & 2 ? '●' : '○');
+  $('mode').textContent = live.profile === 1
+    ? (live.learn ? 'ASSIGN · signal ' + (live.signal + 1) : 'LIVE · ' + (C.OP_MODES[live.mode] || ''))
+    : (C.PLAY_MODES[live.mode] || '?') + (live.learn ? ' · signal ' + (live.signal + 1) : '') +
+      (live.hold ? (live.mode === 0 ? ' · étouffé' : ' · gelé') : '');
+  $('cfgTitle').className = f & C.FLAGS.DIRTY ? 'dirty' : '';
+
+  // Frappe
+  const maxV = Math.max(2000, cfg.strike.velMaxDps * 1.2);
+  $('swingVal').textContent = live.swingDps + ' °/s';
+  setBar($('swingFill'), live.swingDps, 0, maxV);
+  $('swingThr').style.left = (cfg.strike.thresholdDps / maxV * 100) + '%';
+  if (live.strikeCount !== lastCount) {
+    if (lastCount >= 0) {
+      const z = live.lastZone;
+      const note = cfg.strike.zoneNotes[z];
+      $('lastHit').textContent = 'vél. ' + live.lastVelocity;
+      $('lastHitInfo').innerHTML = 'zone ' + (z + 1) + ' · ' + C.noteName(note, cfg.strike.channel || cfg.channel, info && info.deviceNote) +
+        '<br>pic ' + live.lastPeakDps + ' °/s';
+    }
+    lastCount = live.strikeCount;
+  }
+  cfg.map.forEach((m, i) => {
+    const el = $('out_' + i);
+    if (!el) return;
+    const v = m.enabled && m.source ? C.previewOutput(m, C.liveSourceValue(live, m.source)) : 0;
+    el.firstChild.style.width = ((v || 0) / 127 * 100) + '%';
+    el.title = !m.enabled || !m.source ? 'inactive' : v === null ? 'pas d’aperçu (relatif ou source non transmise)' : 'CC ' + m.cc + ' ≈ ' + v;
+  });
+}
+
+// ---------------------------------------------------------------- formulaire
+const opts = (list, sel) => list.map((t, i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${t}</option>`).join('');
+const chanOpts = (sel, globalLabel = 'global') => `<option value="0"${sel === 0 ? ' selected' : ''}>${globalLabel}</option>` +
+  Array.from({ length: 16 }, (_, i) => `<option value="${i + 1}"${i + 1 === sel ? ' selected' : ''}>${i + 1}</option>`).join('');
+const num = (path, v, min, max, step) => `<input type="number" data-path="${path}" value="${v}" min="${min}" max="${max}" step="${step || 1}">`;
+// Champ affiché dans une autre unité que celle de la config (ex. mV pour des dizaines de mV).
+const numScaled = (path, v, scale, min, max, step) => `<input type="number" data-path="${path}" data-scale="${scale}" value="${v * scale}" min="${min}" max="${max}" step="${step || 1}">`;
+const sel = (path, html) => `<select data-path="${path}">${html}</select>`;
+const chk = (path, v) => `<input type="checkbox" data-path="${path}"${v ? ' checked' : ''}>`;
+const hexColor = (c) => '#' + c.map((x) => x.toString(16).padStart(2, '0')).join('');
+const AXES = ['+X', '−X', '+Y', '−Y', '+Z', '−Z'];
+
+function renderAll() {
+  $('general').innerHTML = `
+    <label class="field">Canal MIDI ${sel('channel', Array.from({ length: 16 }, (_, i) => `<option value="${i + 1}"${i + 1 === cfg.channel ? ' selected' : ''}>${i + 1}</option>`).join(''))}</label>
+    <label class="field">Profil ${sel('profile', opts(C.PROFILES, cfg.profile))}</label>
+    <label class="field">Mode au démarrage ${sel('startMode', opts(C.PLAY_MODES, cfg.startMode))}</label>
+    <label class="field">Sortie ${sel('outputMode', opts(C.OUTPUT_MODES, cfg.outputMode))}</label>
+    <label class="field">Sensibilité ${num('sensitivity', cfg.sensitivity, 25, 250, 5)} %</label>
+    <label class="field">${chk('invert', cfg.invert)} Inverser les CC</label>
+    <label class="field">Intervalle mini entre deux CC ${num('ccIntervalMs', cfg.ccIntervalMs, 2, 100)} ms</label>
+    ${board14() ? `<label class="field" title="Carte 1.4 : la mesure porte sur V_SWITCHED ; cellule = V_SWITCHED + chute de la diode D4 (0,30–0,40 V)">
+      Chute de la diode D4 ${numScaled('diodeDrop10', cfg.diodeDrop10, 10, 0, 800, 10)} mV</label>` : ''}
+    <span class="field" title="Quel axe de la carte correspond à la pointe (X), à la gauche (Y) et au haut (Z) de la baguette">
+      Orientation : pointe ${sel('axisMap.0', opts(AXES, cfg.axisMap[0]))} gauche ${sel('axisMap.1', opts(AXES, cfg.axisMap[1]))}
+      haut ${sel('axisMap.2', opts(AXES, cfg.axisMap[2]))}</span>`;
+
+  const s = cfg.strike;
+  $('strikeRow').innerHTML = `
+    <label class="field">Seuil ${num('strike.thresholdDps', s.thresholdDps, 50, 2000, 10)} °/s</label>
+    <label class="field">Choc d'arrêt ${num('strike.stopCg', s.stopCg, 0, 1600, 10)} cg</label>
+    <label class="field">Vitesse ${num('strike.velMinDps', s.velMinDps, 0, 3000, 10)} → ${num('strike.velMaxDps', s.velMaxDps, 50, 4000, 10)} °/s</label>
+    <label class="field">Vélocité ${num('strike.velFloor', s.velFloor, 1, 127)} → ${num('strike.velCeil', s.velCeil, 1, 127)}</label>
+    <label class="field">Courbe ${sel('strike.velCurve', opts(C.CURVES, s.velCurve))} ${num('strike.velCurveAmount', s.velCurveAmount, 0, 100)}</label>
+    <label class="field">Durée de note ${num('strike.noteLenMs', s.noteLenMs, 10, 250)} ms</label>
+    <label class="field">Temps mort ${num('strike.retriggerMs', s.retriggerMs, 15, 250)} ms</label>
+    <label class="field">Canal ${sel('strike.channel', chanOpts(s.channel))}</label>
+    <label class="field">Zones ${sel('strike.zoneCount', [1, 2, 3, 4].map((n) => `<option value="${n}"${n === s.zoneCount ? ' selected' : ''}>${n}</option>`).join(''))}
+      selon ${sel('strike.zoneAxis', opts(C.ZONE_AXES, s.zoneAxis))}</label>`;
+  const rows = [];
+  for (let z = 0; z < s.zoneCount; z++) {
+    const lo = z === 0 ? '−90°' : s.zoneEdges[z - 1] + '°';
+    const hi = z === s.zoneCount - 1 ? '90°' : num(`strike.zoneEdges.${z}`, s.zoneEdges[z], -90, 90) + '°';
+    rows.push(`<tr><td>Zone ${z + 1}</td><td>${lo} à ${hi}</td><td>${num(`strike.zoneNotes.${z}`, s.zoneNotes[z], 0, 129)}</td>
+      <td class="muted">${C.noteName(s.zoneNotes[z], s.channel || cfg.channel, info && info.deviceNote)}</td></tr>`);
+  }
+  $('tblZones').innerHTML = '<tr><th></th><th>Inclinaison</th><th>Note</th><th></th></tr>' + rows.join('');
+
+  $('tblMap').innerHTML = '<tr><th>#</th><th>Actif</th><th>Source</th><th>Canal</th><th>CC</th><th>Entrée min</th><th>Entrée max</th>' +
+    '<th>Sortie min</th><th>Sortie max</th><th>Relatif</th><th>Courbe</th><th>Intensité</th><th>Lissage</th><th>Zone morte</th><th>Sortie</th></tr>' +
+    cfg.map.map((m, i) => {
+      const unit = C.SOURCES[m.source].unit;
+      return `<tr><td>${i + 1}</td><td>${chk(`map.${i}.enabled`, m.enabled)}</td>
+        <td>${sel(`map.${i}.source`, opts(C.SOURCES.map((x) => x.name), m.source))}</td>
+        <td>${sel(`map.${i}.channel`, chanOpts(m.channel))}</td>
+        <td>${num(`map.${i}.cc`, m.cc, 0, 127)}</td>
+        <td>${num(`map.${i}.inMin`, m.inMin, -4000, 4000)} <span class="muted">${unit}</span></td>
+        <td>${num(`map.${i}.inMax`, m.inMax, -4000, 4000)} <span class="muted">${unit}</span></td>
+        <td>${num(`map.${i}.outMin`, m.outMin, 0, 127)}</td>
+        <td>${num(`map.${i}.outMax`, m.outMax, 0, 127)}</td>
+        <td>${chk(`map.${i}.relative`, m.relative)}</td>
+        <td>${sel(`map.${i}.curve`, opts(C.CURVES, m.curve))}</td>
+        <td>${num(`map.${i}.curveAmount`, m.curveAmount, 0, 100)}</td>
+        <td>${num(`map.${i}.smoothing`, m.smoothing, 0, 100)}</td>
+        <td>${num(`map.${i}.deadband`, m.deadband, 5, 40)}</td>
+        <td><span class="out" id="out_${i}"><i></i></span></td></tr>`;
+    }).join('');
+
+  $('btnHelp').innerHTML = cfg.profile === 1 ? `
+    <p style="margin:0 0 6px"><strong>Classique V3.6</strong> — BT1 = MODE, BT2 = PLAY :</p>
+    <ul class="muted" style="margin:0;padding-left:20px">
+      <li>BT1 court : LIVE ↔ ASSIGN (un seul signal envoyé, pour le MIDI learn) ;</li>
+      <li>BT2 court : ASSIGN = signal suivant ; LIVE = action du mode (FREEZE, INVERT, MUTE, BOOST, SOFTEN, MIDI, CLASSIC) ;</li>
+      <li>BT2 maintenu + BT1 : mode suivant ; BT2 maintenu 3 s : ${board14()
+        ? 'veille (couper SW3 pour un vrai arrêt) ; BT1 à l\'allumage : canal.'
+        : 'extinction (sur USB : mode charge) ; BT1 maintenu en allumant avec BT2, puis BT2 relâché : canal.'}</li></ul>` : `
+    <ul class="muted" style="margin:0;padding-left:20px">
+      <li><strong>BT1 tap</strong> : mode suivant — Frappe (orange) → Expression (bleu) → Apprentissage (vert) ;</li>
+      <li><strong>BT1 maintenu</strong> : réglages rapides — BT1 tap = page (canal, luminosité, sorties, appairage),
+        BT2 tap = valeur suivante, BT1 maintenu ou 15 s sans appui = sortie et enregistrement ;</li>
+      <li><strong>BT2 maintenu</strong> : Frappe = étouffer ; Expression = gel des CC ;</li>
+      <li><strong>BT2 tap</strong> : Expression = recentrer ; Apprentissage = signal suivant (CC actifs puis notes des zones) ;</li>
+      ${board14() ? `<li><strong>BT1 + BT2 maintenus 3 s</strong> : veille (réveil par BT2). La veille n'est pas un arrêt :
+        le régulateur et les LEDs restent alimentés (quelques mA). <strong>Couper SW3 pour un vrai arrêt</strong> ;</li>
+      <li>à l'allumage : BT1 + BT2 1,5 s = mode mise à jour ; BT2 seul 3 s = autotest de production.</li>`
+      : `<li><strong>BT2</strong> allume la baguette ; <strong>BT1 + BT2 maintenus 3 s</strong> : extinction, effective
+        au relâchement de BT2 (vraie coupure sur accu ; sur USB, mode charge : LED 1 orange qui respire = en charge, verte = chargé ; débrancher éteint). Arrêt automatique
+        après 15 min sans geste ni bouton sur accu (60 min si une liaison MIDI est active) ;</li>
+      <li>à l'allumage : BT1 + BT2 1,5 s = mode mise à jour ; BT2 seul maintenu 5 s (barre blanche), puis BT1 sur la barre jaune = autotest de production. Sur USB, la LED 1 indique la charge.</li>`}</ul>`;
+
+  $('toolsHelp').innerHTML = `<strong>Test de latence</strong> : chaque appui sur BT2 allume toutes les LEDs et envoie une note
+      au même instant. Filmez au ralenti (240 i/s) la baguette et l'écran ou le son du logiciel : l'écart entre les
+      images donne la latence de bout en bout. <strong>Autotest</strong> : IMU (WHO_AM_I relu), LEDs, boutons,
+      accu, USB ; suivez les LEDs, puis lisez le bilan (vert = réussi, rouge = échec, orange = non testé ; ${board14()
+        ? 'LED 9 = puce IMU : cyan SC7I22, violet ICM-42688-P, rouge inconnue'
+        : 'deux pages alternent toutes les 2 s : LED 1 fixe = global, IMU, LEDs, BT1, BT2 ; LED 1 clignotante = global, accu, USB, puce IMU (cyan SC7I22, violet ICM-42688-P, rouge inconnue)'}).
+      <strong>Accu faible</strong> : clignotement rouge puis ${board14() ? 'veille profonde (cellule ~3,3 V)' : 'extinction (cellule ~3,3 V)'} ; rechargez avant de rallumer.`;
+
+  const l = cfg.led;
+  $('ledRow').innerHTML = `
+    <label class="field">Mode ${sel('led.mode', opts(C.LED_MODES, l.mode))}</label>
+    <label class="field">Luminosité <input type="range" data-path="led.brightness" min="0" max="255" value="${l.brightness}"></label>
+    <label class="field">${chk('led.offInPlay', l.offInPlay)} Éteintes en jeu</label>
+    <label class="field">${chk('led.flashOnStrike', l.flashOnStrike)} Éclair à chaque frappe</label>
+    <label class="field">Couleur 1 <input type="color" data-path="led.color1" value="${hexColor(l.color1)}"></label>
+    <label class="field">Couleur 2 <input type="color" data-path="led.color2" value="${hexColor(l.color2)}"></label>
+    <label class="field">Source ${sel('led.source', opts(C.SOURCES.map((x) => x.name), l.source))}
+      ${num('led.inMin', l.inMin, -4000, 4000)} à ${num('led.inMax', l.inMax, -4000, 4000)}</label>
+    <label class="field">Budget <input type="range" data-path="led.budgetMa" min="${C.LED_BUDGET_MIN}" max="${C.LED_BUDGET_MAX}" step="10" value="${l.budgetMa}">
+      <span class="num" id="budgetVal">${l.budgetMa} mA</span></label>`;
+  renderLive();
+}
+
+function setPath(obj, path, value) {
+  const keys = path.split('.');
+  let o = obj;
+  for (let i = 0; i < keys.length - 1; i++) o = o[keys[i]];
+  o[keys[keys.length - 1]] = value;
+}
+function onFormChange(ev) {
+  const el = ev.target;
+  const path = el.dataset && el.dataset.path;
+  if (!path) return;
+  let v;
+  if (el.type === 'checkbox') v = el.checked ? 1 : 0;
+  else if (el.type === 'color') v = [1, 3, 5].map((k) => parseInt(el.value.substr(k, 2), 16));
+  else v = Number(el.value) / (el.dataset.scale ? Number(el.dataset.scale) : 1);
+  setPath(cfg, path, v);
+  cfg = C.sanitize(cfg);
+  if (path === 'led.budgetMa') $('budgetVal').textContent = cfg.led.budgetMa + ' mA' + (cfg.led.budgetMa > 300 ? ' ⚠' : '');
+  if (ev.type === 'change' && /source|axisMap|profile|zone|relative|channel/.test(path)) renderAll();
+  if ($('chkLive').checked && connected) {
+    clearTimeout(applyTimer);
+    applyTimer = setTimeout(apply, 150);
+  }
+}
+async function apply() {
+  try { await expectOk(C.CMD.SET_CONFIG, C.serialize(cfg)); }
+  catch (e) { log('Envoi refusé : ' + e.message); }
+}
+async function action(label, fn) {
+  try { await fn(); log(label + ' : OK'); }
+  catch (e) { log(label + ' : ' + e.message); }
+}
+
+// ---------------------------------------------------------------- préréglages, import / export
+function loadPreset() {
+  const id = $('selPreset').value;
+  cfg = C.presetConfig(id);
+  renderAll();
+  const name = C.PRESETS.find((p) => p.id === id).name;
+  log('Préréglage « ' + name + ' » chargé' + (connected ? ' et envoyé (pensez à enregistrer).' : '.'));
+  if (connected) apply();
+}
+function exportJson() {
+  const blob = new Blob([JSON.stringify({ format: '3wand-config', version: C.CONFIG_VERSION, config: cfg }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '3wand-reglages.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+async function importJson(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.format !== '3wand-config') throw new Error('fichier non reconnu');
+    if (data.version !== C.CONFIG_VERSION) log('Fichier v' + data.version + ' : les réglages absents prennent leur valeur par défaut.');
+    cfg = C.sanitize(data.config);
+    renderAll();
+    log('Réglages importés' + (connected ? ', envoyés à la baguette (pensez à enregistrer).' : '.'));
+    if (connected) await apply();
+  } catch (e) { log('Import impossible : ' + e.message); }
+}
+
+// ---------------------------------------------------------------- mode démo
+// ?demo : simule une baguette pour essayer la page sans matériel.
+function makeDemoAccess() {
+  let devCfg = C.defaultConfig(), saved = C.defaultConfig();
+  let hits = 0, lastVel = 0, lastZone = 0, lastPeak = 0;
+  const listeners = [];
+  const inPort = { id: 'demo-in', name: '3WAND (démo)', set onmidimessage(f) { listeners[0] = f; } };
+  const reply = (cmd, payload) => setTimeout(() => listeners[0] && listeners[0]({ data: C.buildSysex(cmd, payload) }), 15);
+  const outPort = {
+    id: 'demo-out', name: '3WAND (démo)',
+    send(data) {
+      const m = C.parseSysex(data);
+      if (!m) return;
+      const t = performance.now() / 1000;
+      const st = (s) => reply(m.cmd | C.REPLY_FLAG, [s]);
+      const le16 = (v) => [v & 0xff, (v >> 8) & 0xff];
+      const dirty = C.serialize(devCfg).join() !== C.serialize(saved).join() ? C.FLAGS.DIRTY : 0;
+      const flags = C.FLAGS.USB_MIDI | C.FLAGS.RADIO | C.FLAGS.IMU_OK | dirty;
+      switch (m.cmd) {
+        case C.CMD.INFO: return reply(m.cmd | C.REPLY_FLAG, [0, 5, 0, C.CONFIG_VERSION, ...le16(3870), 0, 72, flags, 1, 8, 4, 2, 5, 61, 1, ...le16(800), 1, ...le16(0), 0x6a, 0x18, ...le16(3870), 20, 1, 3, 6, 0]);
+        case C.CMD.GET_CONFIG: return reply(m.cmd | C.REPLY_FLAG, C.serialize(devCfg));
+        case C.CMD.SET_CONFIG: { const r = C.deserialize(m.payload); if (r.ok) devCfg = r.config; return st(r.status); }
+        case C.CMD.SAVE: saved = devCfg; return st(0);
+        case C.CMD.FACTORY_RESET: devCfg = C.defaultConfig(); saved = C.defaultConfig(); return st(0);
+        case C.CMD.LIVE: {
+          const pitch = 45 * Math.sin(t * 0.7);
+          const swing = Math.max(0, 1400 * Math.sin(t * 5));
+          if (swing > 1300 && performance.now() % 1000 < 120) {
+            hits++; lastPeak = Math.round(swing); lastVel = C.strikeVelocity(devCfg.strike, lastPeak);
+            lastZone = C.strikeZone(devCfg.strike, pitch);
+          }
+          const p = [...le16(Math.round(pitch * 10)), ...le16(Math.round(900 * Math.sin(t * 0.4))),
+            ...le16(Math.round(600 * Math.sin(t * 0.2))), ...le16(Math.round(Math.max(0, 300 * Math.sin(t * 2.1)))),
+            ...le16(Math.round(500 * Math.sin(t * 1.3))), ...le16(Math.round(400 + 300 * Math.sin(t))), ...le16(3870), 72, 0,
+            (Math.sin(t) > 0.8 ? 1 : 0), flags, devCfg.profile, devCfg.startMode, 0, 0, 0, ...le16(Math.round(swing)),
+            hits & 0xff, lastVel, lastZone, ...le16(lastPeak), ...le16(0), ...le16(3870), C.OUT.DONGLE];
+          return reply(m.cmd | C.REPLY_FLAG, p);
+        }
+        default: return st(0);
+      }
+    },
+  };
+  return { inputs: new Map([[inPort.id, inPort]]), outputs: new Map([[outPort.id, outPort]]) };
+}
+
+// ---------------------------------------------------------------- démarrage
+$('selPreset').innerHTML = C.PRESETS.map((p) => `<option value="${p.id}">${p.name}</option>`).join('');
+buildMeters();
+renderAll();
+if (!navigator.requestMIDIAccess && !DEMO) $('unsupported').hidden = false;
+document.addEventListener('input', onFormChange);
+document.addEventListener('change', onFormChange);
+$('btnConnect').onclick = connect;
+$('selIn').onchange = $('selOut').onchange = () => { bindPorts(); hello(); };
+$('btnPreset').onclick = loadPreset;
+$('btnRead').onclick = () => action('Lecture', readConfig);
+$('btnSave').onclick = () => action('Enregistrement', async () => {
+  await expectOk(C.CMD.SET_CONFIG, C.serialize(cfg));
+  await expectOk(C.CMD.SAVE);
+});
+$('btnRecenter').onclick = () => action('Recentrage', () => expectOk(C.CMD.RECENTER));
+$('btnCalibrate').onclick = () => action('Calibrage lancé (laisser immobile ~2 s)', () => expectOk(C.CMD.CALIBRATE));
+$('btnIdentify').onclick = () => action('Identification', () => expectOk(C.CMD.IDENTIFY));
+$('chkLatency').onchange = (e) => action('Test de latence ' + (e.target.checked ? 'actif : appuyez sur BT2' : 'arrêté'),
+  () => expectOk(C.CMD.LATENCY_TEST, [e.target.checked ? 1 : 0]));
+$('btnSelfTest').onclick = () => {
+  if (!confirm('Lancer l’autotest ? La baguette n’envoie plus de MIDI pendant ~1 minute ; suivez les LEDs.')) return;
+  action('Autotest lancé', () => expectOk(C.CMD.SELF_TEST));
+};
+$('btnFactory').onclick = () => {
+  if (!confirm('Remettre tous les réglages de la baguette à zéro ?')) return;
+  action('Réglages d’usine', async () => { await expectOk(C.CMD.FACTORY_RESET); await readConfig(); });
+};
+// Ouvre flash.html avec le bon produit déjà choisi (évite d'installer le
+// firmware du dongle sur une baguette : en mode ROM, les deux se ressemblent).
+function openFlashPage(product) {
+  const url = 'flash.html?produit=' + product;
+  $('flashLink').href = url;
+  if (!window.open(url, '_blank')) log('Ouvrez la page de mise à jour : ' + url);
+}
+$('btnBootloader').onclick = () => {
+  if (!confirm('La baguette va redémarrer en mode mise à jour (LEDs cyan). Continuer ?')) return;
+  action('Mode mise à jour', async () => {
+    await expectOk(C.CMD.BOOTLOADER);
+    setConnected(false);
+    openFlashPage('wand');
+    log('Page de mise à jour ouverte (produit : baguette) : choisissez le port « USB JTAG/serial debug unit ».');
+  });
+};
+$('btnPair').onclick = () => action('Appairage : la baguette cherche un dongle en mode appairage (30 s)', async () => {
+  await expectOk(C.CMD.PAIR);
+  setTimeout(() => request(C.CMD.INFO).then((p) => { info = C.parseInfo(p); showRf(); }).catch(() => {}), 2000);
+});
+$('btnUnpair').onclick = () => {
+  if (!confirm('La baguette oublie son dongle (il faudra l’appairer de nouveau) ?')) return;
+  action('Dongle oublié', async () => { await expectOk(C.CMD.UNPAIR); info = C.parseInfo(await request(C.CMD.INFO)); showRf(); });
+};
+// Canaux Wi-Fi 1 à 11 seulement (autorisés partout ; le dongle refuse 12 et 13).
+$('selLinkChannel').innerHTML = Array.from({ length: 11 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
+$('btnLinkInfo').onclick = () => action('État du dongle', readLinkInfo);
+$('btnLinkPair').onclick = () => action('Dongle en mode appairage (30 s) : appairez maintenant la baguette',
+  async () => { await expectOk(C.CMD.LINK_PAIR); await readLinkInfo(); });
+$('btnLinkChannel').onclick = () => action('Canal du dongle changé', async () => {
+  await expectOk(C.CMD.LINK_SET_CHANNEL, [Number($('selLinkChannel').value)]);
+  await readLinkInfo();
+});
+$('btnLinkForget').onclick = () => {
+  if (!confirm('Le dongle oublie toutes ses baguettes (il faudra les appairer de nouveau) ?')) return;
+  action('Baguettes oubliées', async () => { await expectOk(C.CMD.LINK_FORGET); await readLinkInfo(); });
+};
+$('btnLinkBoot').onclick = () => {
+  if (!confirm('Le dongle va redémarrer en mode mise à jour. Continuer ?')) return;
+  action('Dongle en mode mise à jour', async () => {
+    await expectOk(C.CMD.LINK_BOOTLOADER);
+    openFlashPage('link');
+    log('Page de mise à jour ouverte (produit : dongle 3WAND Link) : choisissez le port « USB JTAG/serial debug unit ».');
+  });
+};
+$('btnExport').onclick = exportJson;
+$('btnImport').onclick = () => $('fileImport').click();
+$('fileImport').onchange = (e) => e.target.files[0] && importJson(e.target.files[0]);
+if (DEMO) log('Mode démo : aucune baguette réelle n’est utilisée.');
+</script>
+</body>
+</html>
