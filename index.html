@@ -181,11 +181,28 @@
       <button id="btnLinkBoot">Mise à jour du dongle</button>
     </div>
     <div id="linkSlots" class="muted" style="margin-top:6px"></div>
+    <div id="otaBox" hidden style="margin-top:14px">
+      <h3 style="margin:0 0 6px">Mettre à jour les baguettes par radio</h3>
+      <div class="row">
+        <button id="btnOtaPublished" title="Firmware publié sur ce site (firmware/3wand-app.bin)">Mettre à jour les baguettes</button>
+        <label class="field">ou un fichier .bin <input type="file" id="fileOta" accept=".bin"></label>
+        <button id="btnOtaCancel" class="danger">Arrêter</button>
+      </div>
+      <div id="otaImage" class="muted" style="margin-top:6px"></div>
+      <div id="otaPorts" style="margin-top:6px"></div>
+      <p class="help">Posez les baguettes allumées près de la clé, sortie <em>Auto</em> ou <em>Sans fil</em>, sans jouer
+        (elles se mettent en pause, barre bleue). Accu au-dessus de 30 % ou USB branché. Chaque baguette reçoit
+        l'image à son tour, la relit et vérifie son SHA-256, sa puce, son type et sa carte avant de basculer ; au
+        moindre doute elle garde son firmware actuel. Après la bascule, le nouveau firmware n'est validé qu'après un
+        démarrage sain (sinon retour automatique à l'ancien). BT1 + BT2 annule sur la baguette. Secours toujours
+        possible en USB : <a href="flash.html">page de mise à jour</a> (BOOT + RESET).</p>
+    </div>
     <p class="help">Appairage : mettre le dongle en mode appairage (appui court sur son bouton PAIR, ou bouton
       ci-dessus : LED bleue clignotante), puis appairer la baguette (bouton ci-dessus en USB, ou sur la baguette :
       BT1 maintenu → réglages rapides → page Appairage, LED 1 bleue → BT2). Chaque baguette a son port USB-MIDI
       sur le dongle (« Baguette 1 » à « 4 »). Le canal Wi-Fi se règle sur le dongle ; les baguettes le retrouvent
-      seules. La mise à jour du firmware de la baguette se fait toujours en USB.</p>
+      seules. Le firmware des baguettes se met à jour en USB (<a href="flash.html">page de mise à jour</a>) ou par
+      radio à travers la clé (ci-dessus) ; la clé elle-même se met à jour en USB.</p>
   </section>
 
   <section>
@@ -293,6 +310,7 @@ async function connect() {
 async function hello() {
   setConnected(false);
   $('linkRow').hidden = !isLinkPort();
+  $('otaBox').hidden = !isLinkPort();
   if (!input || !output) { log('Aucun port « 3WAND » trouvé. Branchez la baguette ou le dongle 3WAND Link.'); return; }
   try {
     info = C.parseInfo(await request(C.CMD.INFO));
@@ -349,7 +367,7 @@ async function readConfig() {
 }
 let liveBusy = false;
 async function pollLive() {
-  if (liveBusy || document.hidden || !connected) return;
+  if (liveBusy || document.hidden || !connected || otaBusy) return;  // pas pendant la mise à jour des baguettes
   liveBusy = true;
   try {
     live = C.parseLive(await request(C.CMD.LIVE, null, 600));
@@ -730,6 +748,97 @@ $('btnLinkBoot').onclick = () => {
     log('Page de mise à jour ouverte (produit : dongle 3WAND Link) : choisissez le port « USB JTAG/serial debug unit ».');
   });
 };
+// ---------------------------------------------------------------- mise à jour des baguettes par la clé
+let otaBusy = false;
+function renderOtaStatus(st, names) {
+  const rows = st.ports.map((q, i) => {
+    if (!q.state) return '';
+    const label = 'Port ' + (i + 1) + (names[i] ? ' (' + names[i] + ')' : '');
+    const state = C.OTA_PORT_STATES[q.state] || '?';
+    const why = q.state === 6 || q.state === 7 ? ' : ' + (C.OTA_RESULT_TEXT[q.result] || 'erreur ' + q.result) : '';
+    const ver = q.state === 5 || q.result === 14 ? ' · v' + q.version : '';
+    return '<div class="row"><span style="min-width:15em">' + label + '</span><progress max="100" value="' +
+      (q.state === 5 ? 100 : q.percent) + '"></progress><span>' + state + why + ver + '</span></div>';
+  });
+  $('otaPorts').innerHTML = rows.join('');
+}
+async function otaUpdate(bytes, source) {
+  if (otaBusy) return;
+  const img = C.parseImage(bytes);
+  if (!img.ok) { log('Image refusée (' + source + ') : ' + img.error); return; }
+  if (img.kind !== C.OTA.KIND_WAND) {
+    log("Image de clé : la clé se met à jour en USB (page de mise à jour), pas par radio.");
+    return;
+  }
+  const boardName = img.board === 14 ? '1.4' : img.board === 20 ? '2.0' : String(img.board);
+  $('otaImage').textContent = 'Image : baguette ' + boardName + ', v' + img.version + ', ' + Math.round(img.size / 1024) + ' Ko (' + source + ')';
+  const link = C.parseLinkInfo(await request(C.CMD.LINK_INFO));
+  let mask = 0;
+  const names = link.slots.map((s) => s.name);
+  link.slots.forEach((s, i) => { if (s.used) mask |= 1 << i; });
+  if (!mask) { log('Aucune baguette appairée à cette clé.'); return; }
+  const list = link.slots.map((s, i) => s.used ? 'port ' + (i + 1) + ' : ' + (s.name || 'baguette') + (s.up ? '' : ' (absente)') : null).filter(Boolean);
+  if (!confirm('Mettre à jour vers la v' + img.version + ' (carte ' + boardName + ') :\n' + list.join('\n') +
+      '\n\nPosez les baguettes allumées près de la clé et ne jouez pas pendant la mise à jour.')) return;
+  otaBusy = true;
+  try {
+    const sha = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    await request(C.CMD.LINK_OTA_BEGIN, [...C.le32(img.size), ...sha]);
+    // 1. Envoi à la clé, bloc par bloc ; la clé donne toujours la position attendue.
+    let off = 0, lastPct = -1, tries = 0;
+    while (off < img.size) {
+      const chunk = bytes.subarray(off, Math.min(off + C.OTA.CHUNK, img.size));
+      try {
+        const r = await request(C.CMD.LINK_OTA_DATA, [...C.le32(off), ...chunk], 3000);
+        off = C.u32le(r, 0);
+        tries = 0;
+      } catch (e) {
+        if (++tries > 5) throw e;  // la clé ne répond plus
+      }
+      const pct = Math.floor(off * 100 / img.size);
+      if (pct !== lastPct && pct % 10 === 0) { lastPct = pct; $('otaImage').textContent = 'Envoi à la clé : ' + pct + ' %'; }
+    }
+    const end = await request(C.CMD.LINK_OTA_END, [], 15000);
+    if (end[0] !== 0) throw new Error('la clé refuse l’image : ' + (C.OTA_RESULT_TEXT[end[0]] || end[0]));
+    $('otaImage').textContent = 'Image vérifiée par la clé (SHA-256, puce, type) : baguette ' + boardName + ', v' + img.version;
+    // 2. La clé l'envoie aux baguettes, l'une après l'autre.
+    await request(C.CMD.LINK_OTA_SEND, [mask]);
+    log('Mise à jour des baguettes lancée (v' + img.version + ').');
+    const t0 = Date.now();
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 500));
+      let st;
+      try { st = C.parseOtaStatus(await request(C.CMD.LINK_OTA_STATUS)); } catch (e) { continue; }
+      renderOtaStatus(st, names);
+      if (!st.busy) {
+        const ok = st.ports.filter((q) => q.state === 5).length;
+        const asked = st.ports.filter((q) => q.state).length;
+        log('Mise à jour des baguettes terminée : ' + ok + ' / ' + asked + ' à jour.');
+        break;
+      }
+      if (Date.now() - t0 > 20 * 60 * 1000) { log('Mise à jour : plus de 20 min, suivi arrêté.'); break; }
+    }
+  } catch (e) {
+    log('Mise à jour des baguettes : ' + e.message);
+  } finally {
+    otaBusy = false;
+  }
+}
+$('btnOtaPublished').onclick = async () => {
+  try {
+    const res = await fetch('firmware/3wand-app.bin', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    await otaUpdate(new Uint8Array(await res.arrayBuffer()), 'firmware publié');
+  } catch (e) { log('Firmware publié introuvable (' + e.message + ') : choisissez un fichier .bin.'); }
+};
+$('fileOta').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f) await otaUpdate(new Uint8Array(await f.arrayBuffer()), f.name);
+};
+$('btnOtaCancel').onclick = () => action('Mise à jour des baguettes arrêtée (la baguette en cours garde son firmware)',
+  () => request(C.CMD.LINK_OTA_CANCEL));
+
 $('btnExport').onclick = exportJson;
 $('btnImport').onclick = () => $('fileImport').click();
 $('fileImport').onchange = (e) => e.target.files[0] && importJson(e.target.files[0]);

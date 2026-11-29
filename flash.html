@@ -39,6 +39,10 @@
       les distinguer, et le firmware du dongle installé sur une baguette (ou l'inverse) la rendrait muette jusqu'à la
       bonne mise à jour. Les boutons « Mode mise à jour » de la page de réglages ouvrent cette page avec le bon
       produit déjà choisi.</p>
+    <p class="muted"><strong>Baguettes sans fil :</strong> elles peuvent aussi se mettre à jour <strong>par radio, à
+      travers la clé 3WAND Link</strong>, sans câble : branchez la clé, ouvrez la <a href="index.html">page de
+      réglages</a> sur un port « 3WAND Link », puis « Mettre à jour les baguettes ». Cette page-ci reste le chemin USB,
+      et le seul pour la clé elle-même.</p>
   </section>
 
   <section data-product="wand">
@@ -60,8 +64,8 @@
         puis sur ON</strong>, et relâcher BOOT (l'interrupteur coupe aussi l'alimentation USB).</li>
     </ol>
     <p class="muted">En mode mise à jour, la baguette n'envoie plus de MIDI : c'est normal. Elle apparaît comme
-      « USB JTAG/serial debug unit » (ou « ESP32-S3 »). La mise à jour de la baguette se fait uniquement en USB,
-      jamais par le dongle.</p>
+      « USB JTAG/serial debug unit » (ou « ESP32-S3 »). Cette page met la baguette à jour en USB ; pour
+      la mise à jour par radio, voir la page de réglages connectée à la clé.</p>
   </section>
 
   <section data-product="link" hidden>
@@ -69,10 +73,8 @@
     <ol>
       <li>Depuis la <a href="index.html">page de réglages</a>, connectée au port « 3WAND Link » : bouton
         « Mise à jour du dongle » ;</li>
-      <li><strong>ou</strong>, si le dongle ne répond plus : dongle débranché, <strong>maintenir PAIR (SW6)</strong>,
-        brancher le dongle, puis relâcher PAIR ;</li>
-      <li><strong>ou</strong> dongle branché : <strong>maintenir PAIR (SW6)</strong>, appuyer puis relâcher
-        <strong>RESET (SW7</strong>, trou d'épingle), puis relâcher PAIR.</li>
+      <li><strong>ou</strong>, si la clé ne répond plus : retirer la clé, <strong>maintenir le bouton PAIR</strong>,
+        rebrancher la clé dans le port USB, puis relâcher PAIR (la clé n'a pas de bouton RESET).</li>
     </ol>
     <p class="muted">En mode mise à jour, le dongle apparaît comme « USB JTAG/serial debug unit ». Les baguettes
       appairées et le canal sont conservés.</p>
@@ -92,15 +94,17 @@
   <section>
     <h2>3. Redémarrer</h2>
     <p>À la fin, débranchez puis rebranchez l'USB (ou éteignez et rallumez). L'appareil redémarre sur le nouveau firmware.</p>
-    <p class="muted">En cas d'échec, ou si l'appareil ne démarre plus, utilisez le secours de la ROM, qui fonctionne
-      même si le firmware installé est défectueux (les boutons BT1 + BT2 et la page de réglages, eux, ont besoin d'un
-      firmware qui démarre) :</p>
+    <p class="muted">En cas d'échec, ou si l'appareil ne démarre plus, utilisez le secours de la ROM. Le chargeur ROM
+      est gravé dans la puce ESP32-S3 et ne peut être ni effacé ni modifié : il fonctionne même si le firmware installé
+      est défectueux ou si une mise à jour a été interrompue (les boutons BT1 + BT2 et la page de réglages, eux, ont
+      besoin d'un firmware qui démarre) :</p>
     <ul class="muted">
       <li><strong>baguette</strong> : USB branché, maintenir BOOT (SW6), appuyer puis relâcher RESET (SW7), relâcher
         BOOT (trous d'épingle à 4 cm du bout USB) ;</li>
-      <li><strong>dongle</strong> : maintenir PAIR (SW6) en branchant l'USB, ou PAIR maintenu + appui sur RESET (SW7).</li>
+      <li><strong>dongle</strong> (clé USB-A) : maintenir PAIR en branchant la clé.</li>
     </ul>
-    <p class="muted">Puis recommencez à l'étape 2.</p>
+    <p class="muted">Puis recommencez à l'étape 2. Aucun de ces chemins ne dépend du firmware installé : une carte
+      3WAND ne peut pas devenir une brique.</p>
   </section>
 </main>
 <script>

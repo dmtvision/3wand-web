@@ -23,12 +23,16 @@
     LATENCY_TEST: 0x0b, SELF_TEST: 0x0c, PAIR: 0x0d, UNPAIR: 0x0e,
     // Dongle « 3WAND Link » (traitées par le dongle lui-même, jamais relayées) :
     LINK_INFO: 0x20, LINK_PAIR: 0x21, LINK_FORGET: 0x22, LINK_SET_CHANNEL: 0x23, LINK_BOOTLOADER: 0x24,
+    // Mise à jour des baguettes par radio, relayée par la clé (README § 21) :
+    LINK_OTA_BEGIN: 0x25, LINK_OTA_DATA: 0x26, LINK_OTA_END: 0x27, LINK_OTA_SEND: 0x28, LINK_OTA_STATUS: 0x29,
+    LINK_OTA_CANCEL: 0x2a,
   };
   const REPLY_FLAG = 0x40;
   const ERROR_CMD = 0x7f;
   const STATUS_TEXT = [
     'OK', 'longueur invalide', 'version de configuration incompatible', 'CRC invalide',
     "échec de l'enregistrement", 'commande inconnue', 'données invalides', 'aucune baguette reliée sur ce port du dongle',
+    'une mise à jour des baguettes est en cours',
   ];
   // RADIO (bit 2) : liaison sans fil active (dongle, ou BLE s'il est compilé) ; BLE = ancien nom.
   const FLAGS = { USB_POWER: 1, USB_MIDI: 2, RADIO: 4, BLE: 4, IMU_OK: 8, CALIBRATING: 16, DIRTY: 32, CHARGING: 64 };
@@ -358,6 +362,64 @@
 
   const intervalMs = (units) => units * 1.25;
 
+  // ---- Mise à jour des baguettes par radio (mêmes règles que wand/ota.h) ----
+  const OTA = { CHUNK: 224, KIND_WAND: 1, KIND_LINK: 2, CHIP_ESP32S3: 9, MIN_SIZE: 4096 };
+  const OTA_RESULT_TEXT = [
+    'OK', 'taille invalide', "image pour une autre puce que l'ESP32-S3", "ce n'est pas une image de baguette",
+    "image pour l'autre carte (2.0 / 1.4)", 'accu sous 30 % (branchez l’USB)', 'baguette en jeu ou occupée (posez-la)',
+    'liaison radio instable', "erreur d'écriture en flash", 'SHA-256 différent (image abîmée)', 'image invalide',
+    'plus de nouvelles (délai dépassé)', 'annulée', 'transfert perdu par la baguette', "revenue à l'ancien firmware",
+  ];
+  const OTA_PORT_STATES = ['—', 'en attente', 'envoi', 'vérification', 'redémarrage', 'à jour', 'échec', 'absente'];
+  const OTA_ACTIVE_STATES = [1, 2, 3, 4];
+
+  function crc32(bytes, n = bytes.length) {
+    let c = 0xffffffff;
+    for (let i = 0; i < n; i++) {
+      c ^= bytes[i];
+      for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+    return (~c) >>> 0;
+  }
+  const u32le = (p, i) => (p[i] | (p[i + 1] << 8) | (p[i + 2] << 16) | (p[i + 3] << 24)) >>> 0;
+  const le32 = (v) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff];
+
+  // Analyse d'une image d'application (.bin) : en-tête ESP, puce, marqueur
+  // « 3WANDIMG » + type + carte + version + CRC-32 (un seul marqueur valide).
+  function parseImage(bytes) {
+    const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    if (b.length < OTA.MIN_SIZE || b[0] !== 0xe9) return { ok: false, error: "ce n'est pas une image d'application ESP32" };
+    const chip = b[12] | (b[13] << 8);
+    if (chip !== OTA.CHIP_ESP32S3) return { ok: false, error: OTA_RESULT_TEXT[2], chip };
+    const magic = [0x33, 0x57, 0x41, 0x4e, 0x44, 0x49, 0x4d, 0x47];  // 3WANDIMG
+    let found = null;
+    for (let i = 0; i + 20 <= b.length; i++) {
+      if (b[i] !== 0x33) continue;
+      let k = 1;
+      while (k < 8 && b[i + k] === magic[k]) k++;
+      if (k < 8 || b[i + 13] || b[i + 14] || b[i + 15]) continue;
+      if (crc32(b.subarray(i, i + 16)) !== u32le(b, i + 16)) continue;
+      const id = { kind: b[i + 8], board: b[i + 9], version: b[i + 10] + '.' + b[i + 11] + '.' + b[i + 12] };
+      if (found && (found.kind !== id.kind || found.board !== id.board || found.version !== id.version))
+        return { ok: false, error: 'identité ambiguë' };
+      found = id;
+    }
+    if (!found) return { ok: false, error: "pas d'identité 3WAND dans l'image" };
+    return { ok: true, chip, size: b.length, ...found };
+  }
+
+  // Réponse LINK_OTA_STATUS : image en attente sur la clé, port en cours, état par port.
+  function parseOtaStatus(p) {
+    const ports = [];
+    for (let i = 0, k = 8; i < p[7] && k + 6 <= p.length; i++, k += 6)
+      ports.push({ state: p[k], result: p[k + 1], percent: p[k + 2], version: p[k + 3] + '.' + p[k + 4] + '.' + p[k + 5] });
+    return {
+      staged: !!p[0], kind: p[1], board: p[2], version: p[3] + '.' + p[4] + '.' + p[5],
+      current: p[6] === 0xff ? -1 : p[6], ports,
+      busy: ports.some((q) => OTA_ACTIVE_STATES.includes(q.state)),
+    };
+  }
+
   // --- Calculs identiques au firmware (aperçus dans la page) -----------------
   const clamp01 = (x) => (x > 0 ? (x > 1 ? 1 : x) : 0);
   function normalize(v, lo, hi) {
@@ -416,6 +478,7 @@
     FLAGS, RF_STATES, RADIOS, OUT, BATTERY_STATE, SOURCES, CURVES, PROFILES, PLAY_MODES, OP_MODES, LED_MODES, OUTPUT_MODES, ZONE_AXES,
     IMU_CHIPS, NOTE_DRUM_AUTO, NOTE_DEVICE_AUTO, NOTE_MAX, PERCENT_UNKNOWN, LED_BUDGET_MIN, LED_BUDGET_MAX, PRESETS,
     presetConfig, defaultConfig, sanitize, crc16, serialize, deserialize, pack7, unpack7, buildSysex, parseSysex,
+    OTA, OTA_RESULT_TEXT, OTA_PORT_STATES, crc32, u32le, le32, parseImage, parseOtaStatus,
     parseInfo, parseLive, parseLinkInfo, intervalMs, normalize, applyCurve, previewOutput, liveSourceValue, strikeVelocity,
     strikeZone, noteName,
   };
